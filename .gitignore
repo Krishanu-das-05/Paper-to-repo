@@ -1,0 +1,13 @@
+.env
+__pycache__/
+*.pyc
+*.egg-info/
+.ruff_cache/
+.venv/
+dist/
+build/
+*.mp4
+parsed_dpo.json
+notation_table.json
+citations_dpo.json
+prerequisites_dpo.json
