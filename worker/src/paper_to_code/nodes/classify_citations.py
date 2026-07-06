@@ -139,11 +139,76 @@ def _parse_and_validate(content: str) -> list[CitationClassification]:
     return [CitationClassification(**c) for c in classifications]
 
 
+_DERIVATION_PHRASING = re.compile(
+    r"(?:following|building on|as (?:shown|derived) (?:by|in)|"
+    r"extending|using the (?:result|framework) of)\s*\[",
+    re.IGNORECASE,
+)
+
+
+def _detect_equation_adjacent_cites(state: PipelineState) -> set[str]:
+    """Find citations in derivation sections that appear in paragraphs with equations
+    or immediately precede/follow an equation, or use dependency phrasing."""
+    parsed = state.parsed_paper
+    if not parsed:
+        return set()
+
+    promoted: set[str] = set()
+    for section in parsed.sections:
+        is_derivation = any(
+            section.title.startswith(prefix)
+            for prefix in ("3 ", "3.", "4 ", "4.")
+        )
+        if not is_derivation:
+            continue
+
+        for para in section.paragraphs:
+            has_equation = bool(para.equations)
+            has_dep_phrasing = bool(_DERIVATION_PHRASING.search(para.text))
+
+            if has_equation or has_dep_phrasing:
+                for match in _CITE_PATTERN.finditer(para.text):
+                    nums = [n.strip() for n in match.group(1).split(",")]
+                    promoted.update(nums)
+
+    return promoted
+
+
+def _postprocess_classifications(
+    classifications: list[CitationClassification],
+    promoted_refs: set[str],
+) -> list[CitationClassification]:
+    """Promote/enrich citations adjacent to equations in derivation sections.
+
+    NOTE: deliberately loose — any cite in a Sec 3-4 equation paragraph gets
+    equations_reused. May over-promote on papers with dense equation sections.
+    Known v1 limitation; acceptable because resolve_prerequisites deduplicates.
+    """
+    result = []
+    for c in classifications:
+        if c.ref_key in promoted_refs:
+            signals = set()
+            if c.reason:
+                signals.update(s.strip() for s in c.reason.split(",") if s.strip())
+            signals.add("equations_reused")
+            signals.add("cited_in_methods")
+            result.append(CitationClassification(
+                ref_key=c.ref_key,
+                title=c.title,
+                classification="load_bearing",
+                reason=", ".join(sorted(signals)),
+            ))
+        else:
+            result.append(c)
+    return result
+
+
 def classify_citations(state: PipelineState) -> dict:
     """Classify all citations in the paper as load_bearing/background/padding."""
     contexts = _extract_citation_contexts(state)
     references_text = _extract_references_section(state)
     section_counts = _count_section_citations(state)
+    promoted_refs = _detect_equation_adjacent_cites(state)
 
     prompt_content = _build_classification_prompt(
         references_text, contexts, section_counts
@@ -173,6 +238,9 @@ def classify_citations(state: PipelineState) -> dict:
 
         try:
             classifications = _parse_and_validate(response_text)
+            classifications = _postprocess_classifications(
+                classifications, promoted_refs
+            )
             return {"citations": classifications}
         except (json.JSONDecodeError, ValidationError, KeyError, TypeError) as exc:
             last_error = f"{type(exc).__name__}: {exc}"

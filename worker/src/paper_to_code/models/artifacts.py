@@ -65,7 +65,8 @@ class Anchor(BaseModel):
 
 class WalkthroughClaim(BaseModel):
     text: str
-    anchor: Anchor
+    anchors: list[Anchor] = Field(default_factory=list)
+    external: bool = False
 
 
 class WalkthroughSection(BaseModel):

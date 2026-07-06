@@ -11,6 +11,8 @@ from paper_to_code.models.pipeline import PipelineState
 from paper_to_code.nodes.classify_citations import classify_citations
 from paper_to_code.nodes.extract_notation import extract_notation
 from paper_to_code.nodes.fetch_and_parse import fetch_and_parse
+from paper_to_code.nodes.grounded_walkthrough import grounded_walkthrough
+from paper_to_code.nodes.resolve_prerequisites import resolve_prerequisites
 
 
 def _stub(name: str):
@@ -26,8 +28,8 @@ builder = StateGraph(PipelineState)
 builder.add_node("fetch_and_parse", fetch_and_parse)
 builder.add_node("extract_notation", extract_notation)
 builder.add_node("classify_citations", classify_citations)
-builder.add_node("resolve_prerequisites", _stub("resolve_prerequisites"))
-builder.add_node("grounded_walkthrough", _stub("grounded_walkthrough"))
+builder.add_node("resolve_prerequisites", resolve_prerequisites)
+builder.add_node("grounded_walkthrough", grounded_walkthrough)
 builder.add_node("implementation_spec", _stub("implementation_spec"))
 builder.add_node("animation_planner", _stub("animation_planner"))
 builder.add_node("render_loop", _stub("render_loop"))
